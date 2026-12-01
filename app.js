@@ -1310,7 +1310,7 @@ function conj3(v) {
   return v + "s";
 }
 const verbOf = a => a.a.split(" ")[0];
-let heShe = "he";        // 👦 He · 👧 She
+let heShe = "she";       // 👧 She (먼저) · 👦 He
 let fCat = "mine";       // 📋 내 질문 · 전체 · 종류
 let fSearch = "";
 
