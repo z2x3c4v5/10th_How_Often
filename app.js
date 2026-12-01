@@ -5,6 +5,7 @@
  * - 그림: Canva로 만든 활동 그림 images/활동id.png (없으면 이모지)
  * - ❓ 1. 질문 고르기(교과서 밖 질문 3개, 📘 교과서 질문은 듣기용) → ✍️ 2. 대답 만들기(수준·빈도, 📝 워크시트에 적기)
  *   → 🎤 3. 연습하기(🎙️ 연습하기 · 🎭 역할극 · 👫 짝 활동 카드)
+ *   → ✏️ 4. 친구 대답 쓰기(He / She 바꿔 쓰기 · 3인칭 -s 규칙 · 내가 쓴 문장 고쳐 보기)
  * ========================================================= */
 
 /* ---------- 음성 합성 (TTS) ---------- */
@@ -1296,6 +1297,406 @@ function renderPractice() {
 }
 
 /* ===========================================================
+ * ✏️ 4. 친구 대답 쓰기 (He / She)
+ *  - 💡 규칙: 3인칭 단수 동사 -s · -es · -ies · has, my → his / her, doesn't + 동사원형
+ *  - 🔁 바꿔 보기: 친구의 말(I ~) → 내가 쓰는 문장(He / She ~)
+ *  - 📝 고쳐 보기: 워크시트에 쓴 문장을 넣으면 틀린 곳을 알려 주고 고친 문장을 보여 줘요
+ *  - 👫 친구 대답 기록 (브라우저에 저장)
+ * =========================================================== */
+function conj3(v) {
+  if (v === "have") return "has";
+  if (v === "do" || v === "go") return v + "es";
+  if (/(s|sh|ch|x|z|o)$/.test(v)) return v + "es";
+  if (/[^aeiou]y$/.test(v)) return v.slice(0, -1) + "ies";
+  return v + "s";
+}
+function conjRule(v) {
+  if (v === "have") return "have는 특별해요 → has";
+  if (v === "do" || v === "go") return `${v}처럼 o로 끝나면 +es`;
+  const m = v.match(/(sh|ch|s|x|z)$/);
+  if (m) return `${m[1]}로 끝나면 +es`;
+  if (/[^aeiou]y$/.test(v)) return "자음 + y로 끝나면 y를 i로 바꾸고 +es";
+  return "대부분의 동사는 +s";
+}
+const verbOf = a => a.a.split(" ")[0];
+/* 친구 이름: 영어 글자만, 첫 글자는 대문자 (없으면 He / She) */
+const cleanName = n => { const t = (n || "").replace(/[^A-Za-z .'-]/g, "").trim(); return t ? t[0].toUpperCase() + t.slice(1) : ""; };
+const subjOf = f => cleanName(f.name) || (f.gender === "she" ? "She" : "He");
+const restOf = (a, pron) => a.a.split(" ").slice(1).map(w => w === "my" ? pron : w);
+/* 한국어 조사: 받침이 있으면 은, 없으면 는 */
+function topic(name) {
+  const c = name.charCodeAt(name.length - 1);
+  if (c >= 0xac00 && c <= 0xd7a3) return name + ((c - 0xac00) % 28 ? "은" : "는");
+  return name + "는";
+}
+function negKo1(koA) {   // "이를 닦아" → "이를 안 닦아", "운동해" → "운동 안 해"
+  const words = koA.split(" ");
+  let last = words.pop();
+  if (last.length > 2 && last.endsWith("시켜")) { words.push(last.slice(0, -2)); last = "시켜"; }
+  else if (last.length > 1 && last.endsWith("해")) { words.push(last.slice(0, -1)); last = "해"; }
+  return [...words, "안", last].join(" ");
+}
+
+/* 친구 대답 상태 */
+const fr = { id: null, name: "", gender: "he", neg: false, sel: {} };
+let friends = [];
+try { friends = JSON.parse(localStorage.getItem("howoften_friends") || "[]") || []; } catch (e) {}
+friends = (Array.isArray(friends) ? friends : []).filter(f => f && findAct(f.id));
+function saveFriends() { try { localStorage.setItem("howoften_friends", JSON.stringify(friends)); } catch (e) {} }
+const FRIEND_MAX = 20;
+
+/* 친구가 한 말 (I ~) */
+function friendSays(f) {
+  const a = findAct(f.id);
+  return f.neg ? `I don't ${a.a}.` : answerMain(a, f.sel);
+}
+/* 내가 쓰는 문장 (He / She ~) : 바뀐 낱말 표시 { t, mark } */
+function heTokens(f) {
+  const a = findAct(f.id);
+  const pron = f.gender === "she" ? "her" : "his";
+  const out = [{ t: subjOf(f), mark: "subj" }];
+  const v = verbOf(a);
+  const rest = restOf(a, pron).map(w => ({ t: w, mark: w === pron && a.a.split(" ").includes("my") ? "pron" : "" }));
+  if (f.neg) {
+    out.push({ t: "doesn't", mark: "neg" }, { t: v, mark: "base" }, ...rest);
+  } else {
+    const ad = advOf(f.sel);
+    if (ad) out.push({ t: ad.en, mark: "" });
+    out.push({ t: conj3(v), mark: "verb" }, ...rest);
+    if (!isNever(f.sel) && hasFreq(f.sel)) freqEn(f.sel).split(" ").forEach(w => out.push({ t: w, mark: "" }));
+    const ex = f.sel.extra && EXTRAS.find(x => x.key === f.sel.extra);
+    if (ex) ex.en.split(" ").forEach(w => out.push({ t: w, mark: "" }));
+  }
+  out[out.length - 1] = { ...out[out.length - 1], t: out[out.length - 1].t + "." };
+  return out;
+}
+const heSentence = f => heTokens(f).map(x => x.t).join(" ");
+function heKo(f) {
+  const a = findAct(f.id);
+  const subj = topic(cleanName(f.name) || (f.gender === "she" ? "그녀" : "그"));
+  if (f.neg) return `${subj} ${negKo1(a.koA)}.`;
+  return answerKo(a, f.sel).replace(/^나는/, subj);
+}
+const friendReady = f => !!(f.id && (f.neg || isComplete(f.sel)));
+function tokensHtml(tokens) {
+  return tokens.map(x => x.mark ? `<span class="hl hl-${x.mark}">${x.t}</span>` : x.t).join(" ");
+}
+
+/* ---------- 💡 규칙 ---------- */
+function renderRules() {
+  const box = document.getElementById("rule-cards");
+  const ex = (en, ko) => `<button class="rule-ex" data-say="${en.replace(/<[^>]+>/g, "")}">🔊 ${en}</button><span class="rule-ko">${ko}</span>`;
+  box.innerHTML = `
+    <div class="rule-grid">
+      <div class="rule-card r1"><h3>① 주어가 He · She · 친구 이름(한 명)이면 동사에 <b>-s</b></h3>
+        <ul>
+          <li><b>대부분 +s</b> : play → play<u>s</u>, eat → eat<u>s</u>, read → read<u>s</u></li>
+          <li><b>s · sh · ch · x · o 로 끝나면 +es</b> : brush → brush<u>es</u>, wash → wash<u>es</u>, watch → watch<u>es</u>, go → go<u>es</u>, do → do<u>es</u></li>
+          <li><b>자음 + y 로 끝나면 y → i + es</b> : study → stud<u>ies</u>, fly → fl<u>ies</u> <small>(play는 모음 + y라서 plays)</small></li>
+          <li><b>특별</b> : have → <u>has</u></li>
+        </ul>
+        <p>${ex("I <b>brush</b> my teeth. → He <b>brushes</b> his teeth.", "나는 이를 닦아. → 그는 이를 닦아.")}</p></div>
+      <div class="rule-card r2"><h3>② my 는 <b>his</b>(남자) / <b>her</b>(여자)로</h3>
+        <p>${ex("I wash <b>my</b> hands. → She washes <b>her</b> hands.", "나는 손을 씻어. → 그녀는 (그녀의) 손을 씻어.")}</p>
+        <p>${ex("I ride <b>my</b> bike. → He rides <b>his</b> bike.", "")}</p></div>
+      <div class="rule-card r3"><h3>③ 친구가 하지 않으면 <b>doesn't + 동사원형</b></h3>
+        <p>doesn't 뒤에는 <b>s를 붙이지 않아요!</b></p>
+        <p>${ex("I don't eat fast food. → He <b>doesn't eat</b> fast food.", "그는 패스트푸드를 안 먹어.")}</p>
+        <p class="rule-bad">❌ He doesn't eat<s>s</s> fast food. &nbsp; ❌ He <s>don't</s> eat fast food.</p></div>
+      <div class="rule-card r4"><h3>④ 빈도는 그대로 뒤에 붙여요</h3>
+        <p>${ex("She plays soccer <b>twice a week</b>.", "그녀는 일주일에 두 번 축구를 해.")}</p>
+        <p class="mid-only">🌿 빈도부사는 동사 앞에: ${ex("He <b>usually</b> walks his dog in the morning.", "")}</p>
+        <p class="mid-only">🌿 never 뒤에도 -s: ${ex("She <b>never</b> drinks milk.", "")}</p></div>
+    </div>`;
+  box.querySelectorAll(".rule-ex").forEach(b => b.addEventListener("click", () => speak(b.dataset.say)));
+}
+
+/* ---------- 🔁 친구 대답 바꿔 보기 ---------- */
+function renderConverter() {
+  const box = document.getElementById("conv-box");
+  if (!fr.picked || !findAct(fr.id)) fr.id = (myQs[0] || {}).id || fr.id || "brush";
+  const a = findAct(fr.id);
+  box.innerHTML = `
+    <div class="conv-step"><span class="conv-num">1</span><b>어떤 질문의 대답이에요?</b></div>
+    <div class="chip-row wrap conv-qs"></div>
+    <label class="conv-other">다른 질문: <select class="conv-select"></select></label>
+    <div class="conv-step"><span class="conv-num">2</span><b>누구의 대답이에요?</b></div>
+    <div class="conv-who">
+      <input class="conv-name" type="text" maxlength="16" placeholder="친구 이름 (영어로, 예: Minsu)" />
+      <button class="cat-btn g-he">👦 He (남자)</button><button class="cat-btn g-she">👧 She (여자)</button>
+    </div>
+    <div class="conv-step"><span class="conv-num">3</span><b>친구가 해요?</b></div>
+    <div class="conv-yn"><button class="cat-btn yn-yes">⭕ 해요</button><button class="cat-btn yn-no">❌ 안 해요 (doesn't)</button></div>
+    <div class="conv-freq-wrap"><div class="conv-step"><span class="conv-num">4</span><b>친구가 말한 빈도</b></div><div class="ho-chips conv-freq"></div></div>
+    <div class="conv-result"></div>`;
+  const $ = s => box.querySelector(s);
+  /* 1 질문 */
+  const qs = $(".conv-qs");
+  const mine = myQs.map(q => findAct(q.id));
+  if (!mine.length) qs.innerHTML = '<span class="pb-empty">❓ 1번에서 고른 질문이 여기에 나와요. 아래에서 다른 질문을 골라도 돼요.</span>';
+  mine.forEach((x, i) => {
+    const c = document.createElement("button");
+    c.className = "chip act" + (x.id === fr.id ? " on" : "");
+    c.textContent = `질문 ${i + 1} ${x.emoji} ${x.q}`;
+    c.addEventListener("click", () => { fr.id = x.id; fr.picked = true; renderConverter(); speak(questionEn(x)); });
+    qs.appendChild(c);
+  });
+  const selEl = $(".conv-select");
+  selEl.innerHTML = '<option value="">— 질문 고르기 —</option>' + ACTIVITIES.map(x => `<option value="${x.id}"${x.id === fr.id && !mine.includes(x) ? " selected" : ""}>${x.emoji} How often do you ${x.q}?</option>`).join("");
+  selEl.addEventListener("change", () => { if (selEl.value) { fr.id = selEl.value; fr.picked = true; renderConverter(); } });
+  /* 2 누구 */
+  const nameEl = $(".conv-name");
+  nameEl.value = fr.name;
+  nameEl.addEventListener("input", () => { fr.name = nameEl.value; renderConvResult(); });
+  $(".g-he").classList.toggle("active", fr.gender === "he");
+  $(".g-she").classList.toggle("active", fr.gender === "she");
+  $(".g-he").addEventListener("click", () => { fr.gender = "he"; renderConverter(); });
+  $(".g-she").addEventListener("click", () => { fr.gender = "she"; renderConverter(); });
+  /* 3 해요 / 안 해요 */
+  $(".yn-yes").classList.toggle("active", !fr.neg);
+  $(".yn-no").classList.toggle("active", fr.neg);
+  $(".yn-yes").addEventListener("click", () => { fr.neg = false; renderConverter(); });
+  $(".yn-no").addEventListener("click", () => { fr.neg = true; renderConverter(); });
+  /* 4 빈도 */
+  $(".conv-freq-wrap").hidden = fr.neg;
+  renderFreqChips($(".conv-freq"), mode, fr.sel, () => { renderConverter(); if (friendReady(fr)) speak(heSentence(fr)); });
+  renderConvResult();
+}
+function updateCheckTarget() {
+  const el = document.querySelector("#check-box .check-target");
+  const a = findAct(fr.id || "brush");
+  if (el) el.innerHTML = `기준 질문: <b>${a.emoji} ${questionEn(a)}</b> <small>(위 🔁 바꿔 보기에서 고른 질문 · ${subjOf(fr)})</small>`;
+}
+function renderConvResult() {
+  const box = document.querySelector("#conv-box .conv-result");
+  if (!box) return;
+  updateCheckTarget();
+  const a = findAct(fr.id);
+  box.innerHTML = "";
+  if (!friendReady(fr)) {
+    box.innerHTML = `<div class="dlg-status">👆 친구가 말한 <b>몇 번</b>과 <b>언제마다</b>를 골라요. (안 하면 ❌ 안 해요)</div>`;
+    return;
+  }
+  const v = verbOf(a);
+  const says = friendSays(fr);
+  const he = heSentence(fr);
+  box.innerHTML = `
+    <div class="conv-flow">
+      <div class="conv-line friend-says"><span class="conv-tag">🙆 친구가 한 말</span><span class="conv-en">${says}</span></div>
+      <div class="conv-arrow">⬇️ He / She 로 바꿔 쓰기</div>
+      <div class="conv-line me-write"><span class="conv-tag">✏️ 내가 쓰는 문장</span><span class="conv-en big">${tokensHtml(heTokens(fr))}</span><span class="conv-ko">${heKo(fr)}</span></div>
+    </div>
+    <ul class="conv-why">
+      <li><span class="hl hl-subj">I</span> → <span class="hl hl-subj">${subjOf(fr)}</span> : 친구 한 명이 주어예요.</li>
+      ${fr.neg
+        ? `<li><span class="hl hl-neg">don't</span> → <span class="hl hl-neg">doesn't</span> , 뒤에는 동사원형 <span class="hl hl-base">${v}</span> (s 없음!)</li>`
+        : `<li><span class="hl hl-verb">${v}</span> → <span class="hl hl-verb">${conj3(v)}</span> : ${conjRule(v)}</li>`}
+      ${a.a.split(" ").includes("my") ? `<li><span class="hl hl-pron">my</span> → <span class="hl hl-pron">${fr.gender === "she" ? "her" : "his"}</span> : ${fr.gender === "she" ? "여자 친구는 her" : "남자 친구는 his"}</li>` : ""}
+    </ul>
+    <div class="fill-actions">
+      <button class="btn primary conv-listen">🔊 듣기</button>
+      <button class="btn ok conv-save">➕ 친구 대답 기록에 담기</button>
+      <button class="btn ghost conv-check">📝 이 문장으로 고쳐 보기</button>
+    </div>`;
+  box.querySelector(".conv-listen").addEventListener("click", () => speak(he));
+  box.querySelector(".conv-save").addEventListener("click", () => {
+    if (friends.length >= FRIEND_MAX) { toast(`기록은 ${FRIEND_MAX}개까지 담을 수 있어요. ✕로 지우고 담아요.`); return; }
+    friends.push({ id: fr.id, name: cleanName(fr.name), gender: fr.gender, neg: fr.neg, sel: { ...fr.sel } });
+    saveFriends(); renderFriendList(); toast(`➕ ${he} → 친구 대답 기록에 담았어요!`);
+  });
+  box.querySelector(".conv-check").addEventListener("click", () => {
+    document.getElementById("check-input").focus();
+    document.getElementById("check-box").scrollIntoView({ behavior: "smooth", block: "center" });
+  });
+}
+
+/* ---------- 📝 내가 쓴 문장 고쳐 보기 ---------- */
+function lev(a, b) { return levenshtein(a, b); }
+/* 문장에 들어 있는 낱말로 어떤 활동인지 찾아요 (못 찾으면 바꿔 보기에서 고른 질문) */
+const LITTLE = new Set(["my", "the", "a", "an", "to", "in", "on"]);
+function detectAct(low) {
+  let best = null, bestScore = 0;
+  ACTIVITIES.forEach(x => {
+    const words = x.a.split(" ");
+    const v = words[0], v3 = conj3(v);
+    const verbHit = low.some((t, i) => i > 0 && (t === v || t === v3 || (t[0] === v[0] && t.length > 2 && (levenshtein(t, v) <= 1 || levenshtein(t, v3) <= 1))));
+    const content = words.slice(1).filter(w => !LITTLE.has(w.toLowerCase()));
+    const hits = content.filter(w => low.includes(w.toLowerCase())).length;
+    let score = hits * 2 + (verbHit ? 1.5 : 0);
+    if (content.length && hits === content.length) score += 1;
+    if (x.id === fr.id) score += 0.2;
+    if (score > bestScore) { bestScore = score; best = x; }
+  });
+  return bestScore >= 2 ? best : null;
+}
+function checkSentence(raw) {
+  const words0 = raw.replace(/[’‘`]/g, "'").trim().split(/\s+/).map(t => t.toLowerCase().replace(/[.,!?]+$/, ""));
+  const a = detectAct(words0) || findAct(fr.id || "brush");
+  const text = raw.replace(/[’‘`]/g, "'").replace(/\s+/g, " ").trim();
+  if (!text) return null;
+  const toks = text.split(" ");
+  const low = toks.map(t => t.toLowerCase().replace(/[.,!?]+$/, ""));
+  const fix = [];             // { msg, i (바꿀 낱말 위치), to }
+  const v = verbOf(a), v3 = conj3(v);
+  const subj = low[0];
+  const pron = subj === "she" ? "her" : subj === "he" ? "his" : (fr.gender === "she" ? "her" : "his");
+  if (["i", "you", "we", "they"].includes(subj)) {
+    fix.push({ msg: `친구 한 명의 대답이니 주어는 <b>He</b> / <b>She</b> 또는 친구 이름으로 써요. (${toks[0]} → ${fr.gender === "she" ? "She" : "He"})`, i: 0, to: fr.gender === "she" ? "She" : "He" });
+  }
+  /* don't · doesn't */
+  let neg = false;
+  low.forEach((w, i) => {
+    if (w === "doesn't" || w === "doesnt") { neg = true; if (w === "doesnt") fix.push({ msg: "doesn't 에는 ' (아포스트로피)를 넣어요.", i, to: "doesn't" }); }
+    if (w === "does" && low[i + 1] === "not") neg = true;
+    if (w === "don't" || w === "dont") { neg = true; fix.push({ msg: "He / She 는 <b>don't</b> 대신 <b>doesn't</b> 를 써요.", i, to: "doesn't" }); }
+    if (w === "do" && low[i + 1] === "not") { neg = true; fix.push({ msg: "He / She 는 <b>do not</b> 대신 <b>does not</b> 을 써요.", i, to: "does" }); }
+  });
+  /* 동사 찾기 */
+  const skip = new Set(["doesn't", "doesnt", "don't", "dont", "not", "always", "usually", "often", "sometimes", "never"]);
+  /* do / does 는 "do not · does not" 일 때만 건너뛰어요 (do my homework 의 do 는 동사) */
+  const isAux = i => (low[i] === "do" || low[i] === "does") && low[i + 1] === "not";
+  const near = (w, t) => lev(w, t) <= (t.length <= 3 ? 1 : 2);
+  let vi = -1;
+  for (let i = 1; i < low.length; i++) {
+    const w = low[i];
+    if (skip.has(w) || isAux(i)) continue;
+    if (v !== "do" && (w === "do" || w === "does")) continue;
+    if (w === v || w === v3 || (w[0] === v[0] && (near(w, v) || near(w, v3)))) { vi = i; break; }
+  }
+  if (vi < 0) {
+    fix.push({ msg: `고른 질문의 동사 <b>${v}</b> 가 보이지 않아요. 질문 <b>${questionEn(a)}</b> 에 맞게 써요.` });
+  } else {
+    const w = low[vi];
+    if (neg) {
+      if (w !== v) fix.push({ msg: `doesn't 뒤에는 <b>동사원형</b>을 써요. <b>${w}</b> → <b>${v}</b> (s를 붙이지 않아요!)`, i: vi, to: v });
+    } else if (w !== v3) {
+      fix.push({ msg: w === v
+        ? `주어가 He / She 이면 동사에 s를 붙여요. <b>${v}</b> → <b>${v3}</b> (${conjRule(v)})`
+        : `<b>${w}</b> → <b>${v3}</b> 로 고쳐요. (${conjRule(v)})`, i: vi, to: v3 });
+    }
+  }
+  /* my → his / her */
+  low.forEach((w, i) => {
+    if (w === "my") fix.push({ msg: `<b>my</b> 는 친구에 맞게 <b>his</b>(남자) / <b>her</b>(여자)로 바꿔요. → ${pron}`, i, to: pron });
+    if ((subj === "he" && w === "her") || (subj === "she" && w === "his")) {
+      if (a.a.split(" ").includes("my")) fix.push({ msg: `주어가 <b>${toks[0]}</b> 이면 <b>${subj === "he" ? "his" : "her"}</b> 를 써요.`, i, to: subj === "he" ? "his" : "her" });
+    }
+  });
+  /* English · TV · YouTube · K-pop 처럼 대문자로 쓰는 낱말 */
+  a.a.split(" ").filter(w => /[A-Z]/.test(w)).forEach(w => {
+    low.forEach((t, i) => { if (t === w.toLowerCase() && toks[i].replace(/[.,!?]+$/, "") !== w) fix.push({ msg: `<b>${w}</b> 는 대문자로 써요.`, i, to: w }); });
+  });
+  /* 대문자 · 마침표 */
+  if (/^[a-z]/.test(toks[0])) fix.push({ msg: "문장의 첫 글자는 <b>대문자</b>로 써요.", i: 0, cap: true });
+  if (!/[.!?]$/.test(text)) fix.push({ msg: "문장 끝에 <b>마침표(.)</b>를 찍어요.", end: true });
+  /* 고친 문장 */
+  const out = toks.slice();
+  const changed = new Set();
+  fix.forEach(f => {
+    if (f.i == null) return;
+    const punct = (out[f.i].match(/[.,!?]+$/) || [""])[0];
+    let word = f.to != null ? f.to + punct : out[f.i];
+    if (f.cap || f.i === 0) word = word[0].toUpperCase() + word.slice(1);
+    out[f.i] = word; changed.add(f.i);
+  });
+  if (/^[a-z]/.test(out[0])) { out[0] = out[0][0].toUpperCase() + out[0].slice(1); changed.add(0); }
+  if (!/[.!?]$/.test(out[out.length - 1])) out[out.length - 1] += ".";
+  return { act: a, fix, corrected: out.join(" "), html: out.map((w, i) => changed.has(i) ? `<span class="hl hl-fix">${w}</span>` : w).join(" ") };
+}
+function renderCheck() {
+  const box = document.getElementById("check-box");
+  box.innerHTML = `
+    <div class="check-target"></div>
+    <div class="check-row">
+      <input id="check-input" type="text" autocomplete="off" spellcheck="false" placeholder="예) He brush his teeth twice a day." />
+      <button class="btn primary check-go">✅ 확인하기</button>
+    </div>
+    <div class="check-result"></div>`;
+  updateCheckTarget();
+  const input = box.querySelector("#check-input");
+  const go = () => {
+    const r = checkSentence(input.value);
+    const out = box.querySelector(".check-result");
+    if (r) box.querySelector(".check-target").innerHTML = `이 문장은 <b>${r.act.emoji} ${questionEn(r.act)}</b> 의 대답으로 살펴봤어요.`;
+    if (!r) { out.innerHTML = '<div class="dlg-status">✏️ 워크시트에 쓴 문장을 그대로 적어요.</div>'; return; }
+    if (!r.fix.length) {
+      out.innerHTML = `<div class="check-ok">⭐ 잘 썼어요! 고칠 곳이 없어요.<div class="check-sent">${r.corrected}</div></div>`;
+      speak(r.corrected);
+      return;
+    }
+    out.innerHTML = `<div class="check-bad"><div class="check-head">🔧 고칠 곳이 ${r.fix.length}군데 있어요</div>
+      <ol>${r.fix.map(f => `<li>${f.msg}</li>`).join("")}</ol>
+      <div class="check-sent-label">✏️ 이렇게 고쳐 써요</div>
+      <div class="check-sent">${r.html}</div>
+      <div class="fill-actions"><button class="btn primary check-listen">🔊 고친 문장 듣기</button><button class="btn ghost check-use">⬆️ 입력 칸에 고친 문장 넣기</button></div></div>`;
+    out.querySelector(".check-listen").addEventListener("click", () => speak(r.corrected));
+    out.querySelector(".check-use").addEventListener("click", () => { input.value = r.corrected; go(); });
+  };
+  box.querySelector(".check-go").addEventListener("click", go);
+  input.addEventListener("keydown", e => { if (e.key === "Enter") go(); });
+}
+
+/* ---------- 👫 친구 대답 기록 ---------- */
+function renderFriendList() {
+  const box = document.getElementById("friend-list");
+  document.getElementById("friend-count").textContent = `${friends.length}개`;
+  box.innerHTML = "";
+  if (!friends.length) {
+    box.innerHTML = '<p class="practice-empty">아직 기록이 없어요. 위 🔁 바꿔 보기에서 <b>➕ 친구 대답 기록에 담기</b>를 눌러요.</p>';
+    return;
+  }
+  friends.forEach((f, i) => {
+    const a = findAct(f.id);
+    const row = document.createElement("div");
+    row.className = "friend-row tone-" + (i % 6);
+    const who = document.createElement("div");
+    who.className = "friend-who";
+    who.innerHTML = `<span class="friend-emoji">${a.emoji}</span><span>${subjOf(f)}</span><small>${f.neg ? "❌ 안 해요" : "⭕ 해요"}</small>`;
+    const body = document.createElement("div");
+    body.className = "friend-body";
+    body.innerHTML = `<div class="friend-q">Q. ${questionEn(a)}</div><div class="friend-says">🙆 ${friendSays(f)}</div>
+      <div class="friend-he">✏️ ${tokensHtml(heTokens(f))}</div><div class="ko">${heKo(f)}</div>`;
+    const tools = document.createElement("div");
+    tools.className = "plan-tools";
+    const sp = document.createElement("button");
+    sp.className = "speak-btn small"; sp.textContent = "🔊"; sp.setAttribute("aria-label", "듣기");
+    sp.addEventListener("click", () => speak(heSentence(f)));
+    const del = document.createElement("button");
+    del.className = "premove"; del.textContent = "✕"; del.title = "지우기";
+    del.addEventListener("click", () => { friends.splice(i, 1); saveFriends(); renderFriendList(); });
+    tools.append(sp, del);
+    row.append(who, body, tools);
+    box.appendChild(row);
+  });
+}
+document.getElementById("friend-listen-all").addEventListener("click", () => {
+  if (friends.length) speak(friends.map(heSentence).join(" "));
+});
+
+/* ---------- 📚 우리 앱의 동사 바꾸기 모음 ---------- */
+function renderVerbTable() {
+  const box = document.getElementById("verb-table");
+  const groups = [
+    { key: "s", label: "+s", test: v => conjRule(v) === "대부분의 동사는 +s" },
+    { key: "es", label: "+es (s · sh · ch · x · o)", test: v => /\+es$/.test(conjRule(v)) && !/y를 i/.test(conjRule(v)) },
+    { key: "ies", label: "y → ies", test: v => /y를 i/.test(conjRule(v)) },
+    { key: "has", label: "특별 (have → has)", test: v => v === "have" },
+  ];
+  const verbs = [...new Set(ACTIVITIES.map(verbOf))];
+  box.innerHTML = groups.map(g => {
+    const list = verbs.filter(g.test);
+    return `<div class="verb-group vg-${g.key}"><h3>${g.label} <span class="count">${list.length}개</span></h3><div class="verb-chips">${
+      list.map(v => `<button class="verb-chip" data-say="${conj3(v)}">${v} → <b>${conj3(v)}</b></button>`).join("")}</div></div>`;
+  }).join("");
+  box.querySelectorAll(".verb-chip").forEach(b => b.addEventListener("click", () => speak(b.dataset.say, 0.8)));
+}
+let checkBuilt = false;
+function renderFriendTab() {
+  if (!checkBuilt) { renderCheck(); checkBuilt = true; }   // 입력한 문장은 탭을 옮겨도 그대로
+  renderConverter(); renderFriendList();
+}
+
+/* ===========================================================
  * 🌱 초급 · 🌿 중급 (맨 위 탭) : 수준마다 고른 질문과 대답을 따로 저장해요
  * =========================================================== */
 const MODE_GUIDE = {
@@ -1313,6 +1714,7 @@ function setMode(m) {
   persist(); synth.cancel(); hidePopup();
   renderModeBar(); refreshAskCards(); renderPicked(); renderBuilder(); updateBadges();
   if (document.getElementById("tab-practice").classList.contains("active")) renderPractice();
+  if (document.getElementById("tab-friend").classList.contains("active")) renderFriendTab();
   toast(`${LEVEL_LABEL[mode]} 으로 바꿨어요. 고른 질문과 대답은 수준마다 따로 저장돼요.`);
 }
 document.querySelectorAll(".mode-bar .mode-btn").forEach(b => b.addEventListener("click", () => setMode(b.dataset.mode)));
@@ -1325,6 +1727,9 @@ renderPicked();
 renderReactions();
 renderLadder();
 renderBuilder();
+renderRules();
+renderVerbTable();
+renderFriendTab();
 updateBadges();
 
 /* ---------- 탭 전환 ---------- */
@@ -1340,6 +1745,7 @@ document.querySelectorAll(".tab-btn").forEach(btn => {
     if (tab === "practice") renderPractice();
     else if (tab === "answer") renderBuilder();
     else if (tab === "ask") { refreshAskCards(); renderPicked(); }
+    else if (tab === "friend") renderFriendTab();
     window.scrollTo({ top: 0, behavior: "smooth" });
   });
 });

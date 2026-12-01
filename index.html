@@ -27,6 +27,7 @@
     <button class="tab-btn active" data-tab="ask">❓ <span class="tab-long">1. 질문 고르기</span><span class="tab-short">1. 질문</span> <span id="q-count" class="tab-count">0/3</span></button>
     <button class="tab-btn" data-tab="answer">✍️ <span class="tab-long">2. 대답 만들기</span><span class="tab-short">2. 대답</span> <span id="a-count" class="tab-count">0/0</span></button>
     <button class="tab-btn" data-tab="practice">🎤 <span class="tab-long">3. 연습하기</span><span class="tab-short">3. 연습</span></button>
+    <button class="tab-btn" data-tab="friend">✏️ <span class="tab-long">4. 친구 대답 쓰기</span><span class="tab-short">4. He/She</span></button>
   </nav>
 
   <div class="toolbar">
@@ -129,6 +130,37 @@
       </div>
     </section>
 
+    <!-- ===== ✏️ 4. 친구 대답 쓰기 (He / She) ===== -->
+    <section id="tab-friend" class="tab-panel">
+      <div class="section-block">
+        <h2>✏️ 4. 친구 대답 쓰기 · He / She ___. <span class="count">survey 정리</span></h2>
+        <p class="hint">친구와 묻고 답한 뒤, 친구의 대답을 워크시트에 <b>He ___.</b> / <b>She ___.</b> 로 적어요. 친구가 하지 않으면 <b>He doesn't ___.</b> / <b>She doesn't ___.</b> 로 적어요. 아래에서 바꾸는 방법을 확인하고, 내가 쓴 문장을 넣어 고쳐 봐요.</p>
+        <details class="book-box rule-box" open>
+          <summary>💡 He / She 가 주어일 때 꼭 기억해요!</summary>
+          <div id="rule-cards"></div>
+        </details>
+      </div>
+      <div class="section-block">
+        <h2>🔁 친구 대답 바꿔 보기 <span class="count">I → He / She</span></h2>
+        <p class="hint">친구가 말한 대답을 고르면, 워크시트에 쓸 문장이 바뀐 곳(색깔)과 함께 나와요.</p>
+        <div class="fill-box" id="conv-box"></div>
+      </div>
+      <div class="section-block">
+        <h2>📝 내가 쓴 문장 고쳐 보기 <span class="count">survey 후</span></h2>
+        <p class="hint">워크시트에 쓴 친구 문장을 그대로 적고 <b>✅ 확인하기</b>를 눌러요. 동사의 <b>-s / -es / -ies</b>, <b>doesn't + 동사원형</b>, <b>my → his / her</b>, 대문자와 마침표를 살펴보고 고친 문장을 보여 줘요.</p>
+        <div class="fill-box" id="check-box"></div>
+      </div>
+      <div class="section-block">
+        <h2>👫 친구 대답 기록 <span class="count" id="friend-count"></span></h2>
+        <div class="plan-name"><span></span><div class="plan-name-btns"><button id="friend-listen-all" class="btn small">🔊 전체 듣기</button></div></div>
+        <div id="friend-list" class="plan-board friend-board"></div>
+      </div>
+      <div class="section-block">
+        <h2>📚 우리 앱의 동사 바꾸기 모음 <span class="count">He / She + 동사</span></h2>
+        <p class="hint">눌러서 발음을 들어 봐요.</p>
+        <div id="verb-table" class="verb-table"></div>
+      </div>
+    </section>
   </main>
 
   <div id="toast" class="toast hidden"></div>
