@@ -133,32 +133,21 @@
     <!-- ===== ✏️ 4. 친구 대답 쓰기 (He / She) ===== -->
     <section id="tab-friend" class="tab-panel">
       <div class="section-block">
-        <h2>✏️ 4. 친구 대답 쓰기 · He / She ___. <span class="count">survey 정리</span></h2>
-        <p class="hint">친구와 묻고 답한 뒤, 친구의 대답을 워크시트에 <b>He ___.</b> / <b>She ___.</b> 로 적어요. 친구가 하지 않으면 <b>He doesn't ___.</b> / <b>She doesn't ___.</b> 로 적어요. 아래에서 바꾸는 방법을 확인하고, 내가 쓴 문장을 넣어 고쳐 봐요.</p>
-        <details class="book-box rule-box" open>
-          <summary>💡 He / She 가 주어일 때 꼭 기억해요!</summary>
-          <div id="rule-cards"></div>
-        </details>
-      </div>
-      <div class="section-block">
-        <h2>🔁 친구 대답 바꿔 보기 <span class="count">I → He / She</span></h2>
-        <p class="hint">친구가 말한 대답을 고르면, 워크시트에 쓸 문장이 바뀐 곳(색깔)과 함께 나와요.</p>
-        <div class="fill-box" id="conv-box"></div>
-      </div>
-      <div class="section-block">
-        <h2>📝 내가 쓴 문장 고쳐 보기 <span class="count">survey 후</span></h2>
-        <p class="hint">워크시트에 쓴 친구 문장을 그대로 적고 <b>✅ 확인하기</b>를 눌러요. 동사의 <b>-s / -es / -ies</b>, <b>doesn't + 동사원형</b>, <b>my → his / her</b>, 대문자와 마침표를 살펴보고 고친 문장을 보여 줘요.</p>
-        <div class="fill-box" id="check-box"></div>
-      </div>
-      <div class="section-block">
-        <h2>👫 친구 대답 기록 <span class="count" id="friend-count"></span></h2>
-        <div class="plan-name"><span></span><div class="plan-name-btns"><button id="friend-listen-all" class="btn small">🔊 전체 듣기</button></div></div>
-        <div id="friend-list" class="plan-board friend-board"></div>
-      </div>
-      <div class="section-block">
-        <h2>📚 우리 앱의 동사 바꾸기 모음 <span class="count">He / She + 동사</span></h2>
-        <p class="hint">눌러서 발음을 들어 봐요.</p>
-        <div id="verb-table" class="verb-table"></div>
+        <h2>✏️ 4. 친구 대답 쓰기 · He / She <span class="count">워크시트 3번</span></h2>
+        <div class="hs-rules">
+          <span class="hs-rule">He / She + 동사<b>s</b> <small>brush → brush<b>es</b> · study → stud<b>ies</b> · have → <b>has</b></small></span>
+          <span class="hs-rule">my → <b>his</b> / <b>her</b></span>
+          <span class="hs-rule">안 하면 <b>doesn't + 동사</b> <small>(s 없음!)</small></span>
+        </div>
+        <div class="hs-tools">
+          <div class="hs-switch" id="hs-switch">
+            <button class="cat-btn" data-hs="he">👦 He</button><button class="cat-btn" data-hs="she">👧 She</button>
+          </div>
+          <input id="hs-search" type="search" placeholder="🔍 찾기 (예: dog, 축구, 이를)" autocomplete="off" />
+        </div>
+        <div class="cat-switch" id="hs-cats"></div>
+        <p class="hint">친구에게 물어본 질문 카드를 찾아 🔊로 듣고, 워크시트에 적어요. 친구가 하면 <b>⭕</b> 문장의 빈칸에 친구가 말한 빈도(twice a week …)를 넣고, 안 하면 <b>❌</b> 문장을 적어요.</p>
+        <div id="hs-grid" class="card-grid hs-grid"></div>
       </div>
     </section>
   </main>
